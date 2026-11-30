@@ -40,11 +40,7 @@ benchmark:warm-parallel:
     key:
       files:
         - pom.xml
-        - benchmark-common/pom.xml
-        - benchmark-domain/pom.xml
-        - benchmark-persistence/pom.xml
-        - benchmark-service/pom.xml
-        - benchmark-app/pom.xml
+        - .mvn/wrapper/maven-wrapper.properties
     paths:
       - .m2/repository
   variables:
@@ -63,11 +59,7 @@ benchmark:warm-single-core:
     key:
       files:
         - pom.xml
-        - benchmark-common/pom.xml
-        - benchmark-domain/pom.xml
-        - benchmark-persistence/pom.xml
-        - benchmark-service/pom.xml
-        - benchmark-app/pom.xml
+        - .mvn/wrapper/maven-wrapper.properties
     paths:
       - .m2/repository
   variables:
