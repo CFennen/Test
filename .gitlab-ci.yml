@@ -1,0 +1,92 @@
+image: eclipse-temurin:25-jdk-noble
+
+stages:
+  - benchmark
+
+variables:
+  # Keep Maven repository inside project dir so GitLab cache can persist it
+  MAVEN_REPO_LOCAL: "$CI_PROJECT_DIR/.m2/repository"
+  MAVEN_OPTS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xmx2g"
+  BENCHMARK_MODE:
+    value: "phased"
+    options:
+      - "phased"
+      - "single"
+    description: "phased = per-phase timing breakdown; single = one offline clean verify"
+  BENCHMARK_SCALE:
+    value: "1"
+    description: "Workload multiplier (integer >= 1)"
+
+.maven-benchmark-base:
+  stage: benchmark
+  # Prevent concurrent benchmark jobs from competing for CPU on shared/self-hosted runners
+  resource_group: ci-benchmark-runner
+  before_script:
+    - chmod +x ./mvnw ./scripts/benchmark.sh
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - benchmark-results/
+      - benchmark-app/target/benchmark-app-*.jar
+    reports:
+      junit:
+        - "**/target/surefire-reports/TEST-*.xml"
+        - "**/target/failsafe-reports/TEST-*.xml"
+
+benchmark:warm-parallel:
+  extends: .maven-benchmark-base
+  cache:
+    key:
+      files:
+        - pom.xml
+        - benchmark-common/pom.xml
+        - benchmark-domain/pom.xml
+        - benchmark-persistence/pom.xml
+        - benchmark-service/pom.xml
+        - benchmark-app/pom.xml
+    paths:
+      - .m2/repository
+  variables:
+    RUN_LABEL: "gitlab-warm-parallel"
+    CACHE_MODE: "warm"
+    MAVEN_THREADS: "1C"
+    JUNIT_PARALLEL: "true"
+  script:
+    - ./scripts/benchmark.sh
+
+benchmark:warm-single-core:
+  extends: .maven-benchmark-base
+  when: manual
+  allow_failure: true
+  cache:
+    key:
+      files:
+        - pom.xml
+        - benchmark-common/pom.xml
+        - benchmark-domain/pom.xml
+        - benchmark-persistence/pom.xml
+        - benchmark-service/pom.xml
+        - benchmark-app/pom.xml
+    paths:
+      - .m2/repository
+  variables:
+    RUN_LABEL: "gitlab-warm-single-core"
+    CACHE_MODE: "warm"
+    MAVEN_THREADS: "1"
+    JUNIT_PARALLEL: "false"
+  script:
+    - ./scripts/benchmark.sh
+
+benchmark:cold-cache:
+  extends: .maven-benchmark-base
+  when: manual
+  allow_failure: true
+  cache: []
+  variables:
+    RUN_LABEL: "gitlab-cold-parallel"
+    CACHE_MODE: "cold"
+    MAVEN_THREADS: "1C"
+    JUNIT_PARALLEL: "true"
+  script:
+    - ./scripts/benchmark.sh

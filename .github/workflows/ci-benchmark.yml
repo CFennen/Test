@@ -1,0 +1,79 @@
+name: Maven CI Benchmark
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      benchmark_mode:
+        description: "Benchmark mode (phased = per-phase breakdown, single = clean verify)"
+        type: choice
+        default: "phased"
+        options:
+          - phased
+          - single
+      benchmark_scale:
+        description: "Workload multiplier (integer >= 1)"
+        type: string
+        default: "1"
+      cache_mode:
+        description: "Maven cache mode"
+        type: choice
+        default: "warm"
+        options:
+          - warm
+          - cold
+      maven_threads:
+        description: "Maven -T setting (e.g. 1C or 1)"
+        type: choice
+        default: "1C"
+        options:
+          - "1C"
+          - "1"
+      junit_parallel:
+        description: "Run JUnit 5 unit tests in parallel"
+        type: choice
+        default: "true"
+        options:
+          - "true"
+          - "false"
+
+jobs:
+  benchmark-warm-parallel:
+    name: Maven Benchmark (${{ inputs.cache_mode || 'warm' }} / -T ${{ inputs.maven_threads || '1C' }})
+    runs-on: ubuntu-latest
+    env:
+      BENCHMARK_MODE: ${{ inputs.benchmark_mode || 'phased' }}
+      BENCHMARK_SCALE: ${{ inputs.benchmark_scale || '1' }}
+      CACHE_MODE: ${{ inputs.cache_mode || 'warm' }}
+      MAVEN_THREADS: ${{ inputs.maven_threads || '1C' }}
+      JUNIT_PARALLEL: ${{ inputs.junit_parallel || 'true' }}
+      RUN_LABEL: github-${{ inputs.cache_mode || 'warm' }}-${{ inputs.maven_threads || '1C' }}
+      MAVEN_OPTS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xmx2g"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: ${{ (inputs.cache_mode || 'warm') == 'warm' && 'maven' || '' }}
+
+      - name: Run Maven Benchmark
+        run: |
+          chmod +x ./mvnw ./scripts/benchmark.sh
+          ./scripts/benchmark.sh
+
+      - name: Upload benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results-${{ env.RUN_LABEL }}
+          path: |
+            benchmark-results/
+            **/target/surefire-reports/TEST-*.xml
+            **/target/failsafe-reports/TEST-*.xml
+          retention-days: 14
